@@ -96,6 +96,24 @@ function isStreamEnvelope(
   return 'chunk' in value;
 }
 
+function findDataPartIndex(parts: ChatMessagePart[], part: ChatDataMessagePart): number {
+  if (part.id === undefined) {
+    return -1;
+  }
+  return parts.findIndex(
+    (existing) => existing.type === part.type && 'id' in existing && existing.id === part.id,
+  );
+}
+
+// A data part with the same type and id replaces the earlier one, like in the AI SDK.
+function upsertDataPart(parts: ChatMessagePart[], part: ChatDataMessagePart): ChatMessagePart[] {
+  const index = findDataPartIndex(parts, part);
+  if (index === -1) {
+    return [...parts, part];
+  }
+  return parts.map((existing, partIndex) => (partIndex === index ? part : existing));
+}
+
 function isDataChunk(
   chunk: ChatMessageChunk,
 ): chunk is Extract<ChatMessageChunk, { type: `data-${string}` }> {
@@ -636,7 +654,7 @@ export async function processStream<Cursor = string>(
 
           // Transient parts only go to `onData`, they are not stored in the message.
           if (!part.transient) {
-            updateMessageParts(storeUnknown, message.id, (parts) => [...parts, part]);
+            updateMessageParts(storeUnknown, message.id, (parts) => upsertDataPart(parts, part));
           }
 
           if (options.onData) {

@@ -364,6 +364,40 @@ describe('processStream', () => {
     });
   });
 
+  it('updates a data part in place when one with the same type and id arrives', async () => {
+    const store = new ChatStore();
+
+    await processStream(
+      store,
+      createStream([
+        { type: 'start', messageId: 'a1' },
+        { type: 'data-weather', id: 'weather-1', data: { city: 'Prague', temperatureC: 10 } },
+        { type: 'text-start', id: 'text-1' },
+        { type: 'text-delta', id: 'text-1', delta: 'Hi' },
+        { type: 'text-end', id: 'text-1' },
+        { type: 'data-weather', id: 'weather-1', data: { city: 'Prague', temperatureC: 12 } },
+        { type: 'data-weather', data: { city: 'Brno', temperatureC: 9 } },
+        { type: 'finish', messageId: 'a1' },
+      ]),
+    );
+
+    expect(store.state.messagesById.a1.parts).toEqual([
+      {
+        type: 'data-weather',
+        id: 'weather-1',
+        data: { city: 'Prague', temperatureC: 12 },
+        transient: undefined,
+      },
+      { type: 'text', text: 'Hi', state: 'done' },
+      {
+        type: 'data-weather',
+        id: undefined,
+        data: { city: 'Brno', temperatureC: 9 },
+        transient: undefined,
+      },
+    ]);
+  });
+
   it('appends source and file parts without disturbing the message order', async () => {
     const store = new ChatStore();
 
